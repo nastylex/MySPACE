@@ -32,40 +32,49 @@ app.prepare().then(() => {
   io.on('connection', (socket) => {
     let currentRoom = null;
 
-    socket.on('join-room', ({ roomId, name }) => {
-      if (!roomId || typeof roomId !== 'string') return;
+    socket.on('join-room', (payload) => {
+      const { roomId, name } = payload || {};
+      if (typeof roomId !== 'string' || !/^[a-z0-9-]{1,64}$/.test(roomId)) return;
+      if (currentRoom === roomId) return;
+      if (currentRoom) handleLeave(socket, currentRoom);
+      const displayName = typeof name === 'string' ? name.trim().slice(0, 40) || 'Guest' : 'Guest';
       currentRoom = roomId;
       socket.join(roomId);
 
       if (!rooms.has(roomId)) rooms.set(roomId, new Map());
       const room = rooms.get(roomId);
 
-      room.set(socket.id, { name: name || 'Guest' });
+      room.set(socket.id, { name: displayName });
 
       // Send an authoritative membership snapshot to every client, including the
       // newcomer, so the visible participant count stays in sync.
       io.to(roomId).emit('room-participants', participantsIn(roomId));
 
       // Tell everyone else a new peer joined.
-      socket.to(roomId).emit('peer-joined', { id: socket.id, name: name || 'Guest' });
+      socket.to(roomId).emit('peer-joined', { id: socket.id, name: displayName });
     });
 
-    socket.on('signal', ({ to, data }) => {
-      if (!to) return;
+    socket.on('signal', (payload) => {
+      const { to, data } = payload || {};
+      if (!currentRoom || typeof to !== 'string' || !rooms.get(currentRoom)?.has(to) || to === socket.id || !data || !['offer', 'answer', 'candidate'].includes(data.type)) return;
       io.to(to).emit('signal', { from: socket.id, data });
     });
 
-    socket.on('media-state', ({ roomId, micOn, cameraOn }) => {
-      if (!roomId) return;
+    socket.on('media-state', (payload) => {
+      const { roomId, micOn, cameraOn } = payload || {};
+      if (!currentRoom || roomId !== currentRoom || typeof micOn !== 'boolean' || typeof cameraOn !== 'boolean') return;
       socket.to(roomId).emit('media-state', { from: socket.id, micOn, cameraOn });
     });
 
-    socket.on('chat-message', ({ roomId, text, name }) => {
-      if (!roomId || !text) return;
-      const trimmed = String(text).slice(0, 2000);
+    socket.on('chat-message', (payload) => {
+      const { roomId, text } = payload || {};
+      if (!currentRoom || roomId !== currentRoom || typeof text !== 'string') return;
+      const trimmed = text.trim().slice(0, 2000);
+      if (!trimmed) return;
+      const displayName = rooms.get(currentRoom)?.get(socket.id)?.name || 'Guest';
       io.to(roomId).emit('chat-message', {
         from: socket.id,
-        name: name || 'Guest',
+        name: displayName,
         text: trimmed,
         at: Date.now(),
       });
@@ -90,9 +99,10 @@ app.prepare().then(() => {
     }
     socket.to(roomId).emit('peer-left', { id: socket.id });
     socket.leave(roomId);
+    io.to(roomId).emit('room-participants', participantsIn(roomId));
   }
 
   httpServer.listen(port, () => {
-    console.log(`> Relay ready on http://${hostname}:${port}`);
+    console.log(`> MySPACE ready on http://${hostname}:${port}`);
   });
 });
