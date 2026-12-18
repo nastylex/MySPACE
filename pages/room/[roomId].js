@@ -57,7 +57,7 @@ export default function Room() {
   const namesRef = useRef({}); // id -> name, kept outside state for use in async handlers
 
   useEffect(() => {
-    if (!roomId) return;
+    if (!router.isReady || typeof roomId !== 'string') return;
     let cancelled = false;
 
     async function init() {
@@ -100,9 +100,15 @@ export default function Room() {
 
       function onConnect() {
         setSelfId(socket.id);
+        setReady(true);
         socket.emit('join-room', { roomId, name });
       }
       socket.on('connect', onConnect);
+      socket.on('disconnect', () => {
+        setReady(false);
+        peerManager.closeAll();
+        setPeers({});
+      });
 
       socket.on('room-participants', (list) => {
         const remoteParticipants = list.filter((p) => p.id !== socket.id);
@@ -127,11 +133,11 @@ export default function Room() {
       socket.on('peer-joined', ({ id, name: peerName }) => {
         namesRef.current[id] = peerName;
         setPeers((prev) => ({ ...prev, [id]: prev[id] || { name: peerName, stream: null, micOn: true, cameraOn: true } }));
-        peerManager.initiateTo(id);
+        peerManager.initiateTo(id).catch(console.warn);
       });
 
       socket.on('signal', ({ from, data }) => {
-        peerManager.handleSignal(from, data);
+        peerManager.handleSignal(from, data).catch(console.warn);
       });
 
       socket.on('peer-left', ({ id }) => {
@@ -143,14 +149,14 @@ export default function Room() {
       });
 
       socket.on('chat-message', (msg) => {
-        setMessages((prev) => [...prev, msg]);
+        setMessages((prev) => [...prev.slice(-499), msg]);
+        if (msg.from === socket.id) return;
         setChatOpen((open) => {
           if (!open) setUnreadChat((n) => n + 1);
           return open;
         });
       });
 
-      setReady(true);
       if (socket.connected) onConnect();
     }
 
@@ -162,6 +168,7 @@ export default function Room() {
       if (socket) {
         socket.emit('leave-room');
         socket.off('connect');
+        socket.off('disconnect');
         socket.off('room-participants');
         socket.off('peer-joined');
         socket.off('signal');
@@ -174,7 +181,7 @@ export default function Room() {
       displayStreamRef.current?.getTracks().forEach((t) => t.stop());
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [roomId]);
+  }, [roomId, router.isReady, name]);
 
   const toggleMic = useCallback(() => {
     const stream = cameraStreamRef.current;
@@ -232,16 +239,18 @@ export default function Room() {
     const stream = localTileStream;
     if (!stream) return;
     recordedChunksRef.current = [];
-    const recorder = new MediaRecorder(stream, { mimeType: 'video/webm' });
+    if (typeof MediaRecorder === 'undefined') return;
+    const mimeType = ['video/webm', 'video/mp4'].find((type) => MediaRecorder.isTypeSupported(type));
+    const recorder = new MediaRecorder(stream, mimeType ? { mimeType } : undefined);
     recorder.ondataavailable = (e) => {
       if (e.data.size > 0) recordedChunksRef.current.push(e.data);
     };
     recorder.onstop = () => {
-      const blob = new Blob(recordedChunksRef.current, { type: 'video/webm' });
+      const blob = new Blob(recordedChunksRef.current, { type: recorder.mimeType });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `myspace-recording-${Date.now()}.webm`;
+      a.download = `myspace-recording-${Date.now()}.${recorder.mimeType.includes('mp4') ? 'mp4' : 'webm'}`;
       a.click();
       URL.revokeObjectURL(url);
       setRecording(false);
@@ -254,7 +263,7 @@ export default function Room() {
   const sendChat = useCallback(
     (text) => {
       socketRef.current?.emit('chat-message', { roomId, text, name });
-      setMessages((prev) => [...prev, { from: selfId, name, text, at: Date.now() }]);
+      // The server echoes the accepted message to the sender.
     },
     [roomId, name, selfId]
   );
@@ -297,7 +306,7 @@ export default function Room() {
       <main className="room">
         <div className="topbar">
           <div className="room-heading">
-            <span className="room-code">{roomId}</span>
+            <span className="room-code">MySPACE / {roomId}</span>
             <span className="count">{peerList.length + 1} in the meeting</span>
           </div>
           <button type="button" className="invite-button" onClick={copyInviteLink}>
@@ -341,14 +350,18 @@ export default function Room() {
       <style jsx>{`
         .room {
           min-height: 100vh;
-          padding: 20px 20px 120px;
+          padding: 24px clamp(12px, 3vw, 48px) 140px;
         }
         .topbar {
           display: flex;
           justify-content: space-between;
           align-items: center;
           gap: 16px;
-          margin-bottom: 18px;
+          margin-bottom: 24px;
+          padding: 14px 18px;
+          border: 1px solid var(--border);
+          border-radius: 18px;
+          background: var(--surface);
           font-size: 0.8125rem;
           color: var(--text-dim);
         }
@@ -381,7 +394,7 @@ export default function Room() {
         .grid {
           display: grid;
           gap: 12px;
-          grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+          grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
         }
         .connecting {
           color: var(--text-dim);
