@@ -1,18 +1,18 @@
 :root {
-  --bg: #14161a;
-  --surface: #1b1e24;
-  --surface-raised: #23272f;
-  --border: #2e333c;
-  --text: #f2f1ed;
-  --text-dim: #9aa0a8;
-  --accent: #3a8f81;
-  --accent-strong: #4faa9a;
-  --accent-soft: #1e423c;
-  --danger: #b5573f;
-  --danger-soft: #3a241d;
+  --bg: #0b1020;
+  --surface: #141c30;
+  --surface-raised: #202b43;
+  --border: #34415b;
+  --text: #f5f7ff;
+  --text-dim: #aab7d1;
+  --accent: #a5b4fc;
+  --accent-strong: #c4b5fd;
+  --accent-soft: #302b59;
+  --danger: #ef777f;
+  --danger-soft: #492333;
 
-  --font-body: var(--font-body), system-ui, sans-serif;
-  --font-display: var(--font-display), system-ui, sans-serif;
+  --font-body: system-ui, sans-serif;
+  --font-display: system-ui, sans-serif;
 }
 
 * {
@@ -61,3 +61,6 @@ input:focus-visible {
   background: var(--border);
   border-radius: 4px;
 }
+
+button { transition: background .18s, border-color .18s, transform .18s; }
+button:active { transform: scale(.98); }

@@ -3,10 +3,7 @@ import { useRouter } from 'next/router';
 import Head from 'next/head';
 
 function randomRoomCode() {
-  const words = ['echo', 'delta', 'lumen', 'atlas', 'nova', 'quartz', 'cobalt', 'fern'];
-  const word = words[Math.floor(Math.random() * words.length)];
-  const digits = Math.floor(100 + Math.random() * 900);
-  return `${word}-${digits}`;
+  return Array.from(crypto.getRandomValues(new Uint8Array(16)), (n) => n.toString(16).padStart(2, '0')).join('');
 }
 
 export default function Home() {
@@ -62,7 +59,8 @@ export default function Home() {
 
   function enterRoom(e) {
     e.preventDefault();
-    const code = (roomCode || randomRoomCode()).trim().toLowerCase().replace(/\s+/g, '-');
+    const code = (roomCode.trim() || randomRoomCode()).toLowerCase().replace(/\s+/g, '-');
+    if (!/^[a-z0-9-]{1,64}$/.test(code)) { setMediaError('Use letters, numbers or hyphens in the meeting code.'); return; }
     const displayName = name.trim() || 'Guest';
     router.push(`/room/${encodeURIComponent(code)}?name=${encodeURIComponent(displayName)}`);
   }
@@ -97,8 +95,10 @@ export default function Home() {
         </section>
 
         <section className="panel">
-          <div className="wordmark">MySPACE</div>
-          <p className="tagline">HD meetings, straight from your browser. No install.</p>
+          <div className="wordmark">◈ MySPACE</div>
+          <div className="eyebrow">YOUR SPACE TO CONNECT</div>
+          <h1>Good conversations start here.</h1>
+          <p className="tagline">Meet, collaborate and share your screen. Right from your browser.</p>
 
           <form onSubmit={enterRoom} className="join-form">
             <label className="field">
@@ -134,14 +134,24 @@ export default function Home() {
           min-height: 100vh;
           display: grid;
           grid-template-columns: 1.1fr 0.9fr;
+          gap: clamp(20px, 5vw, 72px);
+          padding: clamp(20px, 5vw, 72px);
+          align-items: center;
         }
         .preview {
           position: relative;
-          background: #0e0f12;
+          background: radial-gradient(circle at 30% 20%, #263454, #111827 70%);
+          min-height: 420px;
+          aspect-ratio: 4 / 3;
+          overflow: hidden;
+          border-radius: 28px;
+          border: 1px solid var(--border);
           display: flex;
           align-items: flex-end;
         }
         .preview-video {
+          position: absolute;
+          inset: 0;
           width: 100%;
           height: 100%;
           object-fit: cover;
@@ -156,7 +166,7 @@ export default function Home() {
           border: 1px solid var(--danger);
           color: var(--text);
           padding: 12px 16px;
-          border-radius: 6px;
+          border-radius: 14px;
           font-size: 0.875rem;
         }
         .preview-controls {
@@ -183,14 +193,17 @@ export default function Home() {
           display: flex;
           flex-direction: column;
           justify-content: center;
-          padding: 64px;
-          border-left: 1px solid var(--border);
+          padding: clamp(12px, 3vw, 40px);
         }
         .wordmark {
           font-family: var(--font-display);
-          font-size: 1.75rem;
+          font-size: 1.5rem;
+          font-weight: 700;
+          color: var(--accent-strong);
           letter-spacing: -0.01em;
         }
+        .eyebrow { margin-top: 42px; color: var(--text-dim); font-size: .72rem; letter-spacing: .16em; }
+        h1 { font-size: clamp(2.4rem, 5vw, 4.4rem); line-height: 1.05; letter-spacing: -.05em; margin: 12px 0; }
         .tagline {
           color: var(--text-dim);
           margin: 10px 0 40px;
@@ -214,7 +227,7 @@ export default function Home() {
           border: 1px solid var(--border);
           color: var(--text);
           padding: 12px 14px;
-          border-radius: 6px;
+          border-radius: 14px;
           font-size: 0.9375rem;
         }
         .code-input {
@@ -225,10 +238,10 @@ export default function Home() {
           margin-top: 8px;
           background: var(--accent);
           border: none;
-          color: #0c1210;
+          color: #101426;
           font-weight: 600;
           padding: 13px 20px;
-          border-radius: 6px;
+          border-radius: 14px;
           font-size: 0.9375rem;
           cursor: pointer;
         }
@@ -238,12 +251,12 @@ export default function Home() {
         @media (max-width: 860px) {
           .lobby {
             grid-template-columns: 1fr;
-            grid-template-rows: 45vh 1fr;
+            grid-template-rows: auto auto;
           }
+          .preview { min-height: 220px; }
           .panel {
             border-left: none;
-            border-top: 1px solid var(--border);
-            padding: 40px 28px;
+            padding: 12px 4px;
           }
         }
       `}</style>
